@@ -29,6 +29,8 @@ vec3 spectralZucconi6(float wavelength) {
 
 void main() {
   vec3 normal = normalize(vWorldNormal);
+  normal = gl_FrontFacing ? normal : -normal;
+
   vec3 tangent = normalize(vWorldTangent);
   vec3 lightDirection = normalize(uLightDirection);
   vec3 viewDirection = normalize(cameraPosition - vWorldPosition);

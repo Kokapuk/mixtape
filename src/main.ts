@@ -7,8 +7,10 @@ const container = document.querySelector<HTMLElement>('#app');
 if (!container) throw new Error('Missing app container');
 
 const app = new MixtapeApp(container);
+// app.enableDebugCameraFlight();
 const startOverlay = new StartOverlay(container);
-startOverlay.onStart(() => app.begin());
+startOverlay.onBegin(() => app.begin());
+startOverlay.start();
 
 void app.start().then(() => {
   startOverlay.setReady();

@@ -1,112 +1,74 @@
-import * as THREE from 'three';
-import { loadEnvironment } from './environment';
-import { animateJewelCaseLoad, loadJewelCase } from './jewel-case-model';
-import { JewelCaseTilt } from './jewel-case-tilt';
-import { createRenderingPipeline } from './rendering';
-import { createMixtapeScene } from './scene';
-import { createCdReflectionMaterial } from './shaders/cd-reflection-material';
+import { DebugCameraFlight } from './debug-camera-flight';
+import { SceneEnvironment } from './environment';
+import { JewelCase } from './jewel-case-model';
+import { LifetimeEntity, type LifetimeFrame } from './lifetime-entity';
+import { RenderingPipeline } from './rendering';
+import { MixtapeScene } from './scene';
 
-export class MixtapeApp {
-  private readonly stage = createMixtapeScene();
-  private readonly rendering = createRenderingPipeline(this.stage.scene);
-  private readonly tilt = new JewelCaseTilt();
-  private readonly clock = new THREE.Clock();
-  private readonly lightDirection = new THREE.Vector3();
-  private readonly reflectionMaterial = createCdReflectionMaterial(this.lightDirection);
-  private resolveJewelCaseReady: (() => void) | null = null;
-  private resolveEnvironmentReady: (() => void) | null = null;
-  private readonly jewelCaseReady = new Promise<void>((resolve) => {
-    this.resolveJewelCaseReady = resolve;
-  });
-  private readonly environmentReady = new Promise<void>((resolve) => {
-    this.resolveEnvironmentReady = resolve;
-  });
-  private readonly sceneReady = Promise.all([this.jewelCaseReady, this.environmentReady]).then(
-    () => undefined,
-  );
-  private readonly container: HTMLElement;
-  private jewelCasePivot: THREE.Group | null = null;
-  private revealStarted = false;
-  private started = false;
+export class MixtapeApp extends LifetimeEntity<Promise<void>> {
+  private readonly stage: MixtapeScene;
+  private readonly rendering: RenderingPipeline;
+  private readonly environment: SceneEnvironment;
+  private jewelCase: JewelCase | null = null;
+  private debugCameraFlight: DebugCameraFlight | null = null;
 
   constructor(container: HTMLElement) {
-    this.container = container;
-    this.rendering.camera.position.z = 1.5;
-  }
+    super();
 
-  start() {
-    if (this.started) return this.sceneReady;
-    this.started = true;
-
-    this.container.appendChild(this.rendering.renderer.domElement);
-    this.rendering.renderer.domElement.addEventListener('click', this.handleCaseClick);
-    window.addEventListener('resize', this.rendering.resize);
-
-    loadEnvironment(this.rendering.renderer, this.setEnvironment);
-    loadJewelCase(this.reflectionMaterial, this.addJewelCase);
-    this.rendering.renderer.setAnimationLoop(this.animate);
-
-    return this.sceneReady;
+    this.stage = new MixtapeScene();
+    this.rendering = new RenderingPipeline(this.stage.scene, container, (frame) =>
+      this.update(frame),
+    );
+    this.environment = new SceneEnvironment(this.stage.scene, this.rendering.renderer);
   }
 
   begin() {
-    if (!this.jewelCasePivot || this.revealStarted) return false;
-
-    this.revealStarted = true;
-    animateJewelCaseLoad(this.jewelCasePivot);
-    return true;
+    return this.jewelCase?.begin() ?? false;
   }
 
-  dispose() {
-    if (!this.started) return;
-    this.started = false;
+  enableDebugCameraFlight() {
+    if (this.debugCameraFlight || this.isDisposed) return;
 
-    this.rendering.renderer.setAnimationLoop(null);
-    this.rendering.renderer.domElement.removeEventListener('click', this.handleCaseClick);
-    window.removeEventListener('resize', this.rendering.resize);
-    this.tilt.dispose();
-    this.stage.scene.environment?.dispose();
-    this.reflectionMaterial.dispose();
-    this.rendering.composer.dispose();
-    this.rendering.renderer.dispose();
-    this.rendering.renderer.domElement.remove();
+    this.debugCameraFlight = new DebugCameraFlight();
+    this.debugCameraFlight.start();
   }
 
-  private setEnvironment = (environment: THREE.Texture) => {
-    if (!this.started) {
-      environment.dispose();
-      return;
-    }
+  protected onStart() {
+    this.stage.start();
+    this.rendering.start();
+    // this.enableDebugCameraFlight();
 
-    this.stage.scene.environment = environment;
-    this.stage.scene.environmentIntensity = 0.58;
-    this.resolveEnvironmentReady?.();
-    this.resolveEnvironmentReady = null;
-  };
+    const environmentReady = this.environment.start();
+    const jewelCaseReady = JewelCase.load(this.stage.scene, this.stage.reflectionMaterial).then(
+      (jewelCase) => {
+        if (this.isDisposed) {
+          jewelCase.dispose();
+          return;
+        }
 
-  private addJewelCase = (pivot: THREE.Group) => {
-    if (!this.started) return;
-    this.jewelCasePivot = pivot;
-    this.stage.scene.add(pivot);
-    this.resolveJewelCaseReady?.();
-    this.resolveJewelCaseReady = null;
-  };
+        this.jewelCase = jewelCase;
+        jewelCase.start();
+      },
+    );
 
-  private handleCaseClick = () => this.tilt.toggleFlip();
+    return Promise.all([environmentReady, jewelCaseReady]).then(() => undefined);
+  }
 
-  private animate: XRFrameRequestCallback = () => {
-    const delta = this.clock.getDelta();
-    const elapsedTime = this.clock.elapsedTime;
+  protected onUpdate(frame: LifetimeFrame) {
+    this.stage.update(frame);
+    this.environment.update(frame);
+    this.jewelCase?.update(frame);
+    this.debugCameraFlight?.update(frame);
+  }
 
-    this.rendering.filmLookPass.uniforms.uTime!.value = elapsedTime;
-    this.lightDirection
-      .subVectors(this.stage.sun.position, this.stage.sun.target.position)
-      .normalize();
-
-    if (this.jewelCasePivot) {
-      this.tilt.update(this.jewelCasePivot, elapsedTime, delta);
-    }
-
-    this.rendering.composer.render();
-  };
+  protected onDispose() {
+    // Stop frame callbacks before releasing anything they can reference.
+    this.rendering.dispose();
+    this.debugCameraFlight?.dispose();
+    this.debugCameraFlight = null;
+    this.jewelCase?.dispose();
+    this.jewelCase = null;
+    this.environment.dispose();
+    this.stage.dispose();
+  }
 }

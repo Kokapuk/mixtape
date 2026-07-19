@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LifetimeEntity, type LifetimeFrame } from './lifetime-entity';
 
 const ORBIT_TILT_RADIANS = THREE.MathUtils.degToRad(1.8);
 const CURSOR_TILT_RADIANS = THREE.MathUtils.degToRad(5.5);
@@ -6,19 +7,22 @@ const ORBIT_PERIOD_SECONDS = 12;
 const TILT_SMOOTHING = 5;
 
 /** Composes a slow idle orbit with a stronger tilt toward the cursor. */
-export class JewelCaseTilt {
+export class JewelCaseTilt extends LifetimeEntity {
   private readonly cursorPosition = new THREE.Vector2();
-  private readonly openSound = new Audio('/assets/sfx/sfx_ui_Chapters_Open.wav');
-  private readonly closeSound = new Audio('/assets/sfx/sfx_ui_Chapters_Close.wav');
+  private readonly pivot: THREE.Object3D;
   private isFlipped = false;
 
-  constructor() {
-    this.openSound.preload = 'auto';
-    this.closeSound.preload = 'auto';
+  constructor(pivot: THREE.Object3D) {
+    super();
+
+    this.pivot = pivot;
+  }
+
+  protected onStart() {
     window.addEventListener('pointermove', this.handlePointerMove);
   }
 
-  update(pivot: THREE.Object3D, elapsedTime: number, delta: number) {
+  protected onUpdate({ elapsedTime, deltaTime }: LifetimeFrame) {
     const orbitPhase = (elapsedTime / ORBIT_PERIOD_SECONDS) * Math.PI * 2;
     const targetX =
       -this.cursorPosition.y * CURSOR_TILT_RADIANS + Math.cos(orbitPhase) * ORBIT_TILT_RADIANS;
@@ -27,22 +31,22 @@ export class JewelCaseTilt {
       this.cursorPosition.x * CURSOR_TILT_RADIANS +
       Math.sin(orbitPhase) * ORBIT_TILT_RADIANS;
 
-    pivot.rotation.x = THREE.MathUtils.damp(pivot.rotation.x, targetX, TILT_SMOOTHING, delta);
-    pivot.rotation.y = THREE.MathUtils.damp(pivot.rotation.y, targetY, TILT_SMOOTHING, delta);
+    this.pivot.rotation.x = THREE.MathUtils.damp(
+      this.pivot.rotation.x,
+      targetX,
+      TILT_SMOOTHING,
+      deltaTime,
+    );
+    this.pivot.rotation.y = THREE.MathUtils.damp(
+      this.pivot.rotation.y,
+      targetY,
+      TILT_SMOOTHING,
+      deltaTime,
+    );
   }
 
-  dispose() {
+  protected onDispose() {
     window.removeEventListener('pointermove', this.handlePointerMove);
-    this.openSound.pause();
-    this.closeSound.pause();
-  }
-
-  toggleFlip() {
-    this.isFlipped = !this.isFlipped;
-    const sound = this.isFlipped ? this.openSound : this.closeSound;
-    sound.currentTime = 0;
-    sound.volume = 0.5;
-    void sound.play();
   }
 
   private handlePointerMove = (event: PointerEvent) => {

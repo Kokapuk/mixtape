@@ -1,78 +1,119 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { AudioManager, Sound } from './audio-manager';
+import { JewelCaseOpen } from './jewel-case-open';
+import { JewelCaseTilt } from './jewel-case-tilt';
+import { LifetimeEntity, type LifetimeFrame } from './lifetime-entity';
 
 const JEWEL_CASE_URL = '/assets/jewel-case.glb';
 const REFLECTION_LAYER_NAME = 'LightReflectionLayer';
-const LOAD_SOUND_URL = '/assets/sfx/sfx_ui_PauseClose.wav';
 const LOAD_ANIMATION_SMOOTHING = 3;
 const LOAD_ANIMATION_EPSILON = 0.001;
 
-const loadSound = new Audio(LOAD_SOUND_URL);
-loadSound.preload = 'auto';
+export class JewelCase extends LifetimeEntity {
+  private readonly opener: JewelCaseOpen;
+  private readonly tilt: JewelCaseTilt;
+  private readonly root: THREE.Object3D;
+  private readonly reflectionMaterial: THREE.Material;
+  private revealStarted = false;
 
-const centerOnPivot = (model: THREE.Object3D) => {
-  const center = new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());
-  const pivot = new THREE.Group();
+  private constructor(
+    root: THREE.Object3D,
+    reflectionMaterial: THREE.Material,
+    scene: THREE.Scene,
+  ) {
+    super();
 
-  model.position.sub(center);
-  pivot.position.copy(center);
-  pivot.add(model);
+    this.root = root;
+    this.reflectionMaterial = reflectionMaterial;
+    this.opener = new JewelCaseOpen(root);
+    this.tilt = new JewelCaseTilt(root);
+    this.root.name = 'Root';
+    this.root.rotation.x = THREE.MathUtils.degToRad(90);
+    AudioManager.instance.preload(Sound.jewelCaseLoad);
 
-  return pivot;
-};
-
-const prepareLoadAnimation = (pivot: THREE.Group) => {
-  pivot.scale.setScalar(0);
-  pivot.rotation.z = -Math.PI;
-};
-
-const playLoadSound = () => {
-  loadSound.currentTime = 0;
-  void loadSound.play().catch(() => undefined);
-};
-
-export const animateJewelCaseLoad = (pivot: THREE.Group) => {
-  let previousTime = 0;
-  playLoadSound();
-
-  const update = (now: number) => {
-    const delta = (now - previousTime) / 1000;
-    previousTime = now;
-
-    const scale = THREE.MathUtils.damp(pivot.scale.x, 1, LOAD_ANIMATION_SMOOTHING, delta);
-    pivot.scale.setScalar(scale);
-    pivot.rotation.z = THREE.MathUtils.damp(pivot.rotation.z, 0, LOAD_ANIMATION_SMOOTHING, delta);
-
-    if (1 - scale > LOAD_ANIMATION_EPSILON || Math.abs(pivot.rotation.z) > LOAD_ANIMATION_EPSILON) {
-      requestAnimationFrame(update);
-      return;
-    }
-
-    pivot.scale.setScalar(1);
-    pivot.rotation.z = 0;
-  };
-
-  // Let the starting pose render once before applying the first damped step.
-  requestAnimationFrame(() => {
-    previousTime = performance.now();
-    requestAnimationFrame(update);
-  });
-};
-
-export const loadJewelCase = (
-  reflectionMaterial: THREE.Material,
-  onLoad: (pivot: THREE.Group) => void,
-) => {
-  new GLTFLoader().load(JEWEL_CASE_URL, ({ scene }) => {
-    scene.rotation.x = THREE.MathUtils.degToRad(90);
-
-    const reflectionLayer = scene.getObjectByName(REFLECTION_LAYER_NAME);
+    const reflectionLayer = this.root.getObjectByName(REFLECTION_LAYER_NAME);
     if (reflectionLayer instanceof THREE.Mesh) {
       reflectionLayer.material = reflectionMaterial;
     }
 
-    const pivot = centerOnPivot(scene);
-    prepareLoadAnimation(pivot);
-    onLoad(pivot);
-  });
-};
+    this.prepareStartupAnimation();
+    scene.add(this.root);
+  }
+
+  static async load(scene: THREE.Scene, reflectionMaterial: THREE.Material) {
+    const { scene: root } = await new GLTFLoader().loadAsync(JEWEL_CASE_URL);
+    return new JewelCase(root, reflectionMaterial, scene);
+  }
+
+  begin() {
+    if (!this.isStarted || this.revealStarted) return false;
+
+    this.revealStarted = true;
+    AudioManager.instance.play(Sound.jewelCaseLoad);
+    return true;
+  }
+
+  protected onStart() {
+    this.opener.start();
+    this.tilt.start();
+  }
+
+  protected onUpdate(frame: LifetimeFrame) {
+    if (this.revealStarted) this.updateStartupAnimation(frame.deltaTime);
+    this.tilt.update(frame);
+    this.opener.update(frame);
+  }
+
+  protected onDispose() {
+    this.opener.dispose();
+    this.tilt.dispose();
+    this.root.removeFromParent();
+    this.disposeModelResources();
+  }
+
+  private prepareStartupAnimation() {
+    this.root.scale.setScalar(0);
+    this.root.rotation.z = -Math.PI;
+  }
+
+  private updateStartupAnimation(deltaTime: number) {
+    const scale = THREE.MathUtils.damp(this.root.scale.x, 1, LOAD_ANIMATION_SMOOTHING, deltaTime);
+    this.root.scale.setScalar(scale);
+    this.root.rotation.z = THREE.MathUtils.damp(
+      this.root.rotation.z,
+      0,
+      LOAD_ANIMATION_SMOOTHING,
+      deltaTime,
+    );
+
+    if (1 - scale > LOAD_ANIMATION_EPSILON) return;
+    if (Math.abs(this.root.rotation.z) > LOAD_ANIMATION_EPSILON) return;
+
+    this.root.scale.setScalar(1);
+    this.root.rotation.z = 0;
+  }
+
+  private disposeModelResources() {
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+
+    this.root.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+
+      object.geometry.dispose();
+      const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
+      meshMaterials.forEach((material) => {
+        if (material !== this.reflectionMaterial) materials.add(material);
+      });
+    });
+
+    materials.forEach((material) => {
+      Object.values(material).forEach((value) => {
+        if (value instanceof THREE.Texture) textures.add(value);
+      });
+      material.dispose();
+    });
+    textures.forEach((texture) => texture.dispose());
+  }
+}

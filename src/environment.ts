@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { LifetimeEntity, type LifetimeFrame } from './lifetime-entity';
 
-const ENVIRONMENT_URL = '/assets/citrus_orchard_road_puresky_4k.hdr';
+const ENVIRONMENT_URL = '/assets/overcast_soil_puresky_2k.hdr';
 
 export class SceneEnvironment extends LifetimeEntity<Promise<void>> {
   private environment: THREE.Texture | null = null;

@@ -61,8 +61,9 @@ export class JewelCase extends LifetimeEntity {
 
   protected onUpdate(frame: LifetimeFrame) {
     if (this.revealStarted) this.updateStartupAnimation(frame.deltaTime);
-    this.tilt.update(frame);
     this.opener.update(frame);
+    this.tilt.setCursorTiltEnabled(!this.opener.open);
+    this.tilt.update(frame);
   }
 
   protected onDispose() {

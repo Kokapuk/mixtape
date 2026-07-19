@@ -10,6 +10,7 @@
     "tsc": "tsc -b --noEmit"
   },
   "dependencies": {
+    "lucide": "^1.25.0",
     "three": "^0.185.1"
   },
   "devDependencies": {

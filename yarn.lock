@@ -253,6 +253,11 @@ lightningcss@^1.32.0:
     lightningcss-win32-arm64-msvc "1.32.0"
     lightningcss-win32-x64-msvc "1.32.0"
 
+lucide@^1.25.0:
+  version "1.25.0"
+  resolved "https://registry.yarnpkg.com/lucide/-/lucide-1.25.0.tgz#71e8532d34d8a49c60720477383393ec0cbe3cf8"
+  integrity sha512-Pg/9Ga1xTbrnI6GY/7J9krIYmJIkAf3PkK6wPmsAeUtAQsBdGxs1+dfvLqjf9nPI5aFm9+VquT75JGpO3QXSpQ==
+
 meshoptimizer@~1.1.1:
   version "1.1.1"
   resolved "https://registry.yarnpkg.com/meshoptimizer/-/meshoptimizer-1.1.1.tgz#20c7d050d59bdc573154814f6a37d47d89908cca"

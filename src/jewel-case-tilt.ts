@@ -10,6 +10,7 @@ const TILT_SMOOTHING = 5;
 export class JewelCaseTilt extends LifetimeEntity {
   private readonly cursorPosition = new THREE.Vector2();
   private readonly pivot: THREE.Object3D;
+  private cursorTiltEnabled = true;
   private isFlipped = false;
 
   constructor(pivot: THREE.Object3D) {
@@ -24,11 +25,17 @@ export class JewelCaseTilt extends LifetimeEntity {
 
   protected onUpdate({ elapsedTime, deltaTime }: LifetimeFrame) {
     const orbitPhase = (elapsedTime / ORBIT_PERIOD_SECONDS) * Math.PI * 2;
+    const cursorTiltX = this.cursorTiltEnabled
+      ? -this.cursorPosition.y * CURSOR_TILT_RADIANS
+      : 0;
+    const cursorTiltY = this.cursorTiltEnabled
+      ? this.cursorPosition.x * CURSOR_TILT_RADIANS
+      : 0;
     const targetX =
-      -this.cursorPosition.y * CURSOR_TILT_RADIANS + Math.cos(orbitPhase) * ORBIT_TILT_RADIANS;
+      cursorTiltX + Math.cos(orbitPhase) * ORBIT_TILT_RADIANS;
     const targetY =
       (this.isFlipped ? Math.PI : 0) +
-      this.cursorPosition.x * CURSOR_TILT_RADIANS +
+      cursorTiltY +
       Math.sin(orbitPhase) * ORBIT_TILT_RADIANS;
 
     this.pivot.rotation.x = THREE.MathUtils.damp(
@@ -47,6 +54,10 @@ export class JewelCaseTilt extends LifetimeEntity {
 
   protected onDispose() {
     window.removeEventListener('pointermove', this.handlePointerMove);
+  }
+
+  setCursorTiltEnabled(enabled: boolean) {
+    this.cursorTiltEnabled = enabled;
   }
 
   private handlePointerMove = (event: PointerEvent) => {

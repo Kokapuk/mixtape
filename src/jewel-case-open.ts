@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AudioManager, Sound } from './audio-manager';
 import { LifetimeEntity, type LifetimeFrame } from './lifetime-entity';
+import { MixtapePlayerElement } from './mixtape-player';
 import { RaycastClickHandler } from './raycast-click-handler';
 import { RenderingContext } from './rendering-context';
 
@@ -9,7 +10,8 @@ const CASE_ROOT_NAME = 'CaseRoot';
 const DISC_ROOT_NAME = 'DiscRoot';
 const OPEN_ANGLE_RADIANS = THREE.MathUtils.degToRad(110);
 const OPEN_SMOOTHING = 4;
-const DISC_ASCENT = 0.3;
+const DISC_ASCENT = 1;
+const DISC_ROTATION_SPEED = 0.35;
 const OPACITY_EPSILON = 0.001;
 
 interface MaterialState {
@@ -32,8 +34,13 @@ export class JewelCaseOpen extends LifetimeEntity {
   private readonly discExitNormal = new THREE.Vector3();
   private readonly discViewportPosition = new THREE.Vector2();
   private readonly lid: THREE.Object3D;
+  private readonly player = new MixtapePlayerElement();
   private readonly targetDiscPosition = new THREE.Vector3();
   private isOpen = false;
+
+  get open() {
+    return this.isOpen;
+  }
 
   constructor(root: THREE.Object3D) {
     super();
@@ -61,9 +68,14 @@ export class JewelCaseOpen extends LifetimeEntity {
 
   protected onStart() {
     this.clickHandler.start();
+    document.querySelector('#app')?.append(this.player);
   }
 
   protected onUpdate(frame: LifetimeFrame) {
+    if (this.player.playing) {
+      this.disc.rotation.y -= DISC_ROTATION_SPEED * frame.deltaTime;
+    }
+
     const targetRotationZ = this.closedLidRotationZ + (this.isOpen ? OPEN_ANGLE_RADIANS : 0);
     this.lid.rotation.z = THREE.MathUtils.damp(
       this.lid.rotation.z,
@@ -116,6 +128,7 @@ export class JewelCaseOpen extends LifetimeEntity {
 
   protected onDispose() {
     this.clickHandler.dispose();
+    this.player.remove();
     this.caseMaterials.forEach(({ material, opacity, transparent }) => {
       material.opacity = opacity;
       material.transparent = transparent;
@@ -125,6 +138,7 @@ export class JewelCaseOpen extends LifetimeEntity {
 
   private toggle = () => {
     this.isOpen = !this.isOpen;
+    this.player.visible = this.isOpen;
     if (this.isOpen) {
       this.caseMaterials.forEach(({ material }) => {
         material.transparent = true;

@@ -9,6 +9,7 @@ import { createFilmLookPass } from './shaders/film-look-pass';
 
 const MAX_PIXEL_RATIO = 2;
 const LANDSCAPE_VERTICAL_FOV = 40;
+const MSAA_SAMPLES = 4;
 
 const getCameraFov = (aspect: number) => {
   if (aspect >= 1) return LANDSCAPE_VERTICAL_FOV;
@@ -63,6 +64,8 @@ export class RenderingPipeline extends LifetimeEntity {
     this.renderer.toneMappingExposure = 1.22;
 
     this.composer = new EffectComposer(this.renderer);
+    this.composer.renderTarget1.samples = MSAA_SAMPLES;
+    this.composer.renderTarget2.samples = MSAA_SAMPLES;
     this.composer.addPass(new RenderPass(scene, this.camera));
     this.composer.addPass(
       new UnrealBloomPass(new THREE.Vector2(viewport.width, viewport.height), 0.18, 0.45, 0.68),

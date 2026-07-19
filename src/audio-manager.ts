@@ -17,7 +17,7 @@ export class AudioManager {
   static readonly instance = new AudioManager();
 
   private readonly sounds = new Map<Sound, HTMLAudioElement>();
-  private volume = 1;
+  private volume = 0.5;
 
   preload(...soundNames: Sound[]) {
     soundNames.forEach((soundName) => {

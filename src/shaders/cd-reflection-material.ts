@@ -2,25 +2,34 @@ import * as THREE from 'three';
 import fragmentShader from './cd-reflection.frag.glsl?raw';
 import vertexShader from './cd-reflection.vert.glsl?raw';
 
-export const createCdReflectionMaterial = (lightDirection: THREE.Vector3) =>
+export interface CdReflectionLighting {
+  diffractionDirection: THREE.Vector3;
+  keyPosition: THREE.Vector3;
+  keyColor: THREE.Color;
+  fillPosition: THREE.Vector3;
+  fillColor: THREE.Color;
+  rimPosition: THREE.Vector3;
+  rimColor: THREE.Color;
+}
+
+export const createCdReflectionMaterial = (lighting: CdReflectionLighting) =>
   new THREE.ShaderMaterial({
     name: 'CD diffraction reflection',
     vertexShader,
     fragmentShader,
     uniforms: {
-      uLightDirection: { value: lightDirection },
+      uDiffractionDirection: { value: lighting.diffractionDirection },
+      uKeyPosition: { value: lighting.keyPosition },
+      uKeyColor: { value: lighting.keyColor },
+      uFillPosition: { value: lighting.fillPosition },
+      uFillColor: { value: lighting.fillColor },
+      uRimPosition: { value: lighting.rimPosition },
+      uRimColor: { value: lighting.rimColor },
       uGratingDistance: { value: 1600 },
-      uStrength: { value: 0.5 },
-      uBaseReflectionStrength: { value: 0.2 },
-      uBaseOpacity: { value: 1 },
+      uStrength: { value: 0.8 },
+      uBaseReflectionStrength: { value: 0.1 },
     },
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.SrcAlphaFactor,
-    blendEquationAlpha: THREE.AddEquation,
-    blendSrcAlpha: THREE.OneFactor,
-    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    blending: THREE.AdditiveBlending,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,

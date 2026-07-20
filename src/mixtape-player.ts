@@ -1,4 +1,5 @@
 import { Pause, Play, SkipBack, SkipForward, Volume2, createElement } from 'lucide';
+import { AudioManager, Sound } from './audio-manager';
 
 export interface Track {
   readonly name: string;
@@ -9,21 +10,27 @@ export interface Track {
 
 export const TRACKS: readonly Track[] = [
   {
-    name: 'glacier',
-    artist: 'Ryuichi Sakamoto',
-    cover: '/track-list/glacier/cover.jpg',
-    audio: '/track-list/glacier/track.mp3',
-  },
-  {
     name: 'Witchi Tai To',
     artist: 'Harpers Bizarre',
     cover: '/track-list/witchi-tai-to/cover.jpg',
     audio: '/track-list/witchi-tai-to/track.mp3',
   },
+  {
+    name: 'glacier',
+    artist: 'Ryuichi Sakamoto',
+    cover: '/track-list/glacier/cover.jpg',
+    audio: '/track-list/glacier/track.mp3',
+  },
 ];
 
 const PLAYER_TAG = 'mixtape-player';
 const SEEK_STEPS = 1_000;
+const PLAYER_BUTTON_SOUNDS = [
+  Sound.settingsClick1,
+  Sound.settingsClick2,
+  Sound.settingsClick3,
+  Sound.settingsClick4,
+] as const;
 
 const styles = `
   :host {
@@ -242,7 +249,7 @@ export class MixtapePlayerElement extends HTMLElement {
           <button class="next" type="button" aria-label="Next track"></button>
           <input class="seek" type="range" min="0" max="${SEEK_STEPS}" value="0" aria-label="Track position" />
           <span class="volume-icon" aria-hidden="true"></span>
-          <input class="volume" type="range" min="0" max="100" value="60" aria-label="Volume" />
+          <input class="volume" type="range" min="0" max="100" value="50" aria-label="Volume" />
         </div>
       </section>
     `;
@@ -261,6 +268,7 @@ export class MixtapePlayerElement extends HTMLElement {
     this.requireElement<HTMLElement>(shadow, '.volume-icon').append(createElement(Volume2));
     this.audio.preload = 'metadata';
     this.audio.volume = Number(this.volumeInput.value) / 100;
+    AudioManager.instance.preload(...PLAYER_BUTTON_SOUNDS);
     this.updateRangeFill(this.volumeInput);
     this.loadTrack(0);
   }
@@ -318,20 +326,27 @@ export class MixtapePlayerElement extends HTMLElement {
   }
 
   private handlePrevious = () => {
+    this.playButtonClickSound();
     this.loadTrack(this.trackIndex - 1, !this.audio.paused);
   };
 
   private handleNext = () => {
+    this.playButtonClickSound();
     this.loadTrack(this.trackIndex + 1, !this.audio.paused);
   };
 
   private handlePlay = () => {
+    this.playButtonClickSound();
     if (this.audio.paused) {
       void this.audio.play().catch(() => undefined);
     } else {
       this.audio.pause();
     }
   };
+
+  private playButtonClickSound() {
+    AudioManager.instance.playRandom(PLAYER_BUTTON_SOUNDS);
+  }
 
   private handleSeek = () => {
     if (Number.isFinite(this.audio.duration)) {

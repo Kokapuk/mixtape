@@ -1,19 +1,17 @@
 uniform sampler2D tDiffuse;
 uniform float uTime;
-uniform vec2 uTexelSize;
-uniform float uSoftness;
-uniform float uSoftMix;
+uniform vec2 uResolution;
 
 varying vec2 vUv;
 
-float random(vec2 coordinate) {
-  return fract(sin(dot(coordinate, vec2(12.9898, 78.233))) * 43758.5453);
+float hash(vec2 value) {
+  return fract(sin(dot(value, vec2(127.1, 311.7))) * 43758.5453123);
 }
 
-vec3 sampleChromaticAberration(vec2 uv) {
+vec3 sampleLens(vec2 uv) {
   vec2 fromCenter = uv - 0.5;
-  float edge = smoothstep(0.05, 0.72, length(fromCenter));
-  vec2 fringe = fromCenter * edge * 0.0042;
+  float edge = smoothstep(0.08, 0.72, length(fromCenter));
+  vec2 fringe = normalize(fromCenter + vec2(0.00001)) * (0.75 + 2.4 * edge) / uResolution;
 
   return vec3(
     texture2D(tDiffuse, uv + fringe).r,
@@ -23,67 +21,73 @@ vec3 sampleChromaticAberration(vec2 uv) {
 }
 
 vec3 sampleSoftFocus(vec2 uv) {
-  vec2 radius = uTexelSize * uSoftness;
-  vec3 sharp = sampleChromaticAberration(uv);
-  vec3 softened = texture2D(tDiffuse, uv).rgb * 0.2;
+  vec2 pixel = 1.45 / uResolution;
+  vec3 sharp = sampleLens(uv);
+  vec3 soft = texture2D(tDiffuse, uv).rgb * 0.2;
 
-  softened += texture2D(tDiffuse, uv + vec2(radius.x, 0.0)).rgb * 0.12;
-  softened += texture2D(tDiffuse, uv - vec2(radius.x, 0.0)).rgb * 0.12;
-  softened += texture2D(tDiffuse, uv + vec2(0.0, radius.y)).rgb * 0.12;
-  softened += texture2D(tDiffuse, uv - vec2(0.0, radius.y)).rgb * 0.12;
-  softened += texture2D(tDiffuse, uv + radius).rgb * 0.08;
-  softened += texture2D(tDiffuse, uv - radius).rgb * 0.08;
-  softened += texture2D(tDiffuse, uv + vec2(radius.x, -radius.y)).rgb * 0.08;
-  softened += texture2D(tDiffuse, uv + vec2(-radius.x, radius.y)).rgb * 0.08;
+  soft += texture2D(tDiffuse, uv + vec2(pixel.x, 0.0)).rgb * 0.12;
+  soft += texture2D(tDiffuse, uv - vec2(pixel.x, 0.0)).rgb * 0.12;
+  soft += texture2D(tDiffuse, uv + vec2(0.0, pixel.y)).rgb * 0.12;
+  soft += texture2D(tDiffuse, uv - vec2(0.0, pixel.y)).rgb * 0.12;
+  soft += texture2D(tDiffuse, uv + pixel).rgb * 0.08;
+  soft += texture2D(tDiffuse, uv - pixel).rgb * 0.08;
+  soft += texture2D(tDiffuse, uv + vec2(pixel.x, -pixel.y)).rgb * 0.08;
+  soft += texture2D(tDiffuse, uv + vec2(-pixel.x, pixel.y)).rgb * 0.08;
 
-  float highlights = smoothstep(0.55, 1.0, dot(sharp, vec3(0.2126, 0.7152, 0.0722)));
-  return mix(sharp, softened, min(uSoftMix + highlights * 0.16, 1.0));
+  return mix(sharp, soft, 0.14);
 }
 
-vec3 applyLevelsAndContrast(vec3 color) {
-  color = clamp((color - 0.018) / (0.975 - 0.018), 0.0, 1.0);
-  color = smoothstep(vec3(0.0), vec3(1.0), color);
-  return clamp((color - 0.5) * 1.11 + 0.5, 0.0, 1.0);
-}
+vec3 sampleHalation(vec2 uv) {
+  vec2 radius = 5.5 / uResolution;
+  vec3 glow = vec3(0.0);
 
-vec3 applySplitToning(vec3 color, float luminance) {
-  float highlight = smoothstep(0.42, 1.0, luminance);
-  float shadow = 1.0 - smoothstep(0.0, 0.46, luminance);
+  glow += texture2D(tDiffuse, uv + vec2(radius.x, 0.0)).rgb;
+  glow += texture2D(tDiffuse, uv - vec2(radius.x, 0.0)).rgb;
+  glow += texture2D(tDiffuse, uv + vec2(0.0, radius.y)).rgb;
+  glow += texture2D(tDiffuse, uv - vec2(0.0, radius.y)).rgb;
+  glow += texture2D(tDiffuse, uv + radius * 0.72).rgb;
+  glow += texture2D(tDiffuse, uv - radius * 0.72).rgb;
+  glow += texture2D(tDiffuse, uv + vec2(radius.x, -radius.y) * 0.72).rgb;
+  glow += texture2D(tDiffuse, uv + vec2(-radius.x, radius.y) * 0.72).rgb;
+  glow *= 0.125;
 
-  color *= mix(vec3(1.0), vec3(1.055, 0.99, 0.91), highlight);
-  return color + shadow * vec3(0.009, 0.001, 0.006);
-}
-
-vec3 addLensFlare(vec3 color, vec2 uv) {
-  vec2 flareOffset = (uv - vec2(0.7, 0.76)) * vec2(0.78, 1.0);
-  float flare = exp(-dot(flareOffset, flareOffset) * 13.0);
-  float flareCore = exp(-dot(flareOffset, flareOffset) * 58.0);
-  return color + vec3(1.0, 0.84, 0.77) * (flare * 0.1 + flareCore * 0.12);
-}
-
-vec3 applyFilmTexture(vec3 color, vec2 fromCenter, float luminance) {
-  float vignette = 1.0 - smoothstep(0.3, 0.76, length(fromCenter)) * 0.55;
-  color *= vignette;
-
-  float grain = random(gl_FragCoord.xy + vec2(uTime * 83.17, -uTime * 47.31)) - 0.5;
-  float grainMask = 0.3 + 0.7 * (1.0 - abs(luminance * 2.0 - 1.0));
-  color += grain * 0.032 * grainMask;
-
-  float scanline = sin(gl_FragCoord.y * 1.55) * 0.5 + 0.5;
-  return color * (0.988 + scanline * 0.012);
+  float brightness = max(max(glow.r, glow.g), glow.b);
+  return glow * smoothstep(0.45, 0.92, brightness);
 }
 
 void main() {
-  vec2 fromCenter = vUv - 0.5;
   vec3 color = sampleSoftFocus(vUv);
+  vec3 halation = sampleHalation(vUv);
 
-  color = applyLevelsAndContrast(color);
+  color += halation * vec3(0.18, 0.065, 0.045);
 
   float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color = mix(vec3(luminance), color, 0.9);
-  color = applySplitToning(color, luminance);
-  color = addLensFlare(color, vUv);
-  color = applyFilmTexture(color, fromCenter, luminance);
+  color = mix(vec3(luminance), color, 1.02);
+  color *= mix(
+    vec3(0.985, 0.995, 1.018),
+    vec3(1.022, 1.0, 0.975),
+    smoothstep(0.12, 0.82, luminance)
+  );
+  color = max(color - vec3(0.006), vec3(0.0));
+  color = max((color - 0.18) * 1.1 + 0.18, vec3(0.0));
 
-  gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  vec2 vignettePosition = (vUv - 0.5) * vec2(1.55, 1.0);
+  float vignette = 1.0 - smoothstep(0.36, 0.8, length(vignettePosition)) * 0.4;
+  color *= vignette;
+
+  vec2 leakPosition = (vUv - vec2(0.72, 1.02)) * vec2(0.72, 1.0);
+  float lightLeak = exp(-dot(leakPosition, leakPosition) * 14.0);
+  vec2 hotPosition = (vUv - vec2(0.78, 0.96)) * vec2(0.9, 1.35);
+  float hotLeak = exp(-dot(hotPosition, hotPosition) * 60.0);
+  color += vec3(1.0, 0.87, 0.91) * lightLeak * 0.065;
+  color += vec3(1.0, 0.96, 0.98) * hotLeak * 0.22;
+
+  float grain = hash(floor(gl_FragCoord.xy) + floor(uTime * 24.0) * vec2(17.0, 29.0)) - 0.5;
+  float grainMask = 0.35 + 0.65 * (1.0 - abs(luminance * 2.0 - 1.0));
+  color += grain * 0.018 * grainMask;
+
+  float scanline = sin(gl_FragCoord.y * 3.14159265);
+  color *= 1.0 + scanline * 0.008;
+
+  gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
 }

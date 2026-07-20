@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { AudioManager, Sound } from './audio-manager';
 import { JewelCaseOpen } from './jewel-case-open';
+import { JewelCaseStickers } from './jewel-case-stickers';
 import { JewelCaseTilt } from './jewel-case-tilt';
 import { LifetimeEntity, type LifetimeFrame } from './lifetime-entity';
 
@@ -12,6 +13,7 @@ const LOAD_ANIMATION_EPSILON = 0.001;
 
 export class JewelCase extends LifetimeEntity {
   private readonly opener: JewelCaseOpen;
+  private readonly stickers: JewelCaseStickers;
   private readonly tilt: JewelCaseTilt;
   private readonly root: THREE.Object3D;
   private readonly reflectionMaterial: THREE.Material;
@@ -26,7 +28,9 @@ export class JewelCase extends LifetimeEntity {
 
     this.root = root;
     this.reflectionMaterial = reflectionMaterial;
-    this.opener = new JewelCaseOpen(root);
+    this.stickers = new JewelCaseStickers(root);
+    this.opener = new JewelCaseOpen(root, this.stickers.excludedClickTargets);
+    this.stickers.setFocusChangeHandler((focused) => this.opener.setClickEnabled(!focused));
     this.tilt = new JewelCaseTilt(root);
     this.root.name = 'Root';
     this.root.rotation.x = THREE.MathUtils.degToRad(90);
@@ -57,16 +61,19 @@ export class JewelCase extends LifetimeEntity {
   protected onStart() {
     this.opener.start();
     this.tilt.start();
+    this.stickers.start();
   }
 
   protected onUpdate(frame: LifetimeFrame) {
     if (this.revealStarted) this.updateStartupAnimation(frame.deltaTime);
     this.opener.update(frame);
-    this.tilt.setCursorTiltEnabled(!this.opener.open);
+    this.stickers.update(frame);
+    this.tilt.setCursorTiltEnabled(!this.opener.open && !this.stickers.isFocused);
     this.tilt.update(frame);
   }
 
   protected onDispose() {
+    this.stickers.dispose();
     this.opener.dispose();
     this.tilt.dispose();
     this.root.removeFromParent();

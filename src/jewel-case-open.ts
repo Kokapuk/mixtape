@@ -36,13 +36,22 @@ export class JewelCaseOpen extends LifetimeEntity {
   private readonly lid: THREE.Object3D;
   private readonly player = new MixtapePlayerElement();
   private readonly targetDiscPosition = new THREE.Vector3();
+  private readonly shouldHandleClick: (object: THREE.Object3D) => boolean;
+  private clickEnabled = true;
   private isOpen = false;
 
   get open() {
     return this.isOpen;
   }
 
-  constructor(root: THREE.Object3D) {
+  setClickEnabled(enabled: boolean) {
+    this.clickEnabled = enabled;
+  }
+
+  constructor(
+    root: THREE.Object3D,
+    excludedClickTargets: readonly THREE.Object3D[] = [],
+  ) {
     super();
 
     const lid = root.getObjectByName(LID_NAME);
@@ -62,7 +71,15 @@ export class JewelCaseOpen extends LifetimeEntity {
     this.closedDiscPosition = disc.position.clone();
     this.closedDiscRotationZ = disc.rotation.z;
     this.caseMaterials = this.getMaterialStates(caseRoot);
-    this.clickHandler = new RaycastClickHandler(root, this.toggle);
+    this.shouldHandleClick = (object) => !excludedClickTargets.some((target) => {
+      let current: THREE.Object3D | null = object;
+      while (current) {
+        if (current === target) return true;
+        current = current.parent;
+      }
+      return false;
+    });
+    this.clickHandler = new RaycastClickHandler(root, this.handleClick);
     AudioManager.instance.preload(Sound.jewelCaseOpen, Sound.jewelCaseClose);
   }
 
@@ -146,6 +163,10 @@ export class JewelCaseOpen extends LifetimeEntity {
       });
     }
     AudioManager.instance.play(this.isOpen ? Sound.jewelCaseOpen : Sound.jewelCaseClose);
+  };
+
+  private handleClick = ({ intersection }: { intersection: THREE.Intersection<THREE.Object3D> }) => {
+    if (this.clickEnabled && this.shouldHandleClick(intersection.object)) this.toggle();
   };
 
   private getMaterialStates(root: THREE.Object3D) {

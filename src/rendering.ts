@@ -48,7 +48,7 @@ export class RenderingPipeline extends LifetimeEntity {
     this.camera = new THREE.PerspectiveCamera(
       getCameraFov(viewport.width / viewport.height),
       viewport.width / viewport.height,
-      0.001,
+      0.1,
       1000,
     );
     this.camera.position.z = 1.75;
@@ -61,19 +61,20 @@ export class RenderingPipeline extends LifetimeEntity {
     this.renderer.setPixelRatio(viewport.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.22;
+    this.renderer.toneMappingExposure = 1.0;
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.renderTarget1.samples = MSAA_SAMPLES;
     this.composer.renderTarget2.samples = MSAA_SAMPLES;
     this.composer.addPass(new RenderPass(scene, this.camera));
     this.composer.addPass(
-      new UnrealBloomPass(new THREE.Vector2(viewport.width, viewport.height), 0.18, 0.45, 0.68),
+      new UnrealBloomPass(new THREE.Vector2(viewport.width, viewport.height), 0.005, 0.4, 0.6),
     );
-    this.composer.addPass(new OutputPass());
 
     this.filmLookPass = createFilmLookPass(viewport.width, viewport.height, viewport.pixelRatio);
     this.composer.addPass(this.filmLookPass);
+    this.composer.addPass(new OutputPass());
+
     RenderingContext.activate(this.camera, this.renderer.domElement);
   }
 
@@ -119,9 +120,9 @@ export class RenderingPipeline extends LifetimeEntity {
     this.renderer.setSize(nextViewport.width, nextViewport.height);
     this.composer.setPixelRatio(nextViewport.pixelRatio);
     this.composer.setSize(nextViewport.width, nextViewport.height);
-    this.filmLookPass.uniforms.uTexelSize!.value.set(
-      1 / (nextViewport.width * nextViewport.pixelRatio),
-      1 / (nextViewport.height * nextViewport.pixelRatio),
+    this.filmLookPass.uniforms.uResolution!.value.set(
+      nextViewport.width * nextViewport.pixelRatio,
+      nextViewport.height * nextViewport.pixelRatio,
     );
   };
 }

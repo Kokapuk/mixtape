@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { LifetimeEntity, type LifetimeFrame } from './lifetime-entity';
-
 const ENVIRONMENT_URL = '/assets/overcast_soil_puresky_2k.hdr';
 
 export class SceneEnvironment extends LifetimeEntity<Promise<void>> {
@@ -10,10 +9,7 @@ export class SceneEnvironment extends LifetimeEntity<Promise<void>> {
   private readonly scene: THREE.Scene;
   private readonly renderer: THREE.WebGLRenderer;
 
-  constructor(
-    scene: THREE.Scene,
-    renderer: THREE.WebGLRenderer,
-  ) {
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     super();
     this.scene = scene;
     this.renderer = renderer;

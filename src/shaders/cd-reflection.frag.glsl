@@ -1,8 +1,13 @@
-uniform vec3 uLightDirection;
+uniform vec3 uDiffractionDirection;
+uniform vec3 uKeyPosition;
+uniform vec3 uKeyColor;
+uniform vec3 uFillPosition;
+uniform vec3 uFillColor;
+uniform vec3 uRimPosition;
+uniform vec3 uRimColor;
 uniform float uGratingDistance;
 uniform float uStrength;
 uniform float uBaseReflectionStrength;
-uniform float uBaseOpacity;
 
 varying vec3 vWorldNormal;
 varying vec3 vWorldPosition;
@@ -27,59 +32,109 @@ vec3 spectralZucconi6(float wavelength) {
   return bump3y(c1 * (x - x1), y1) + bump3y(c2 * (x - x2), y2);
 }
 
+float reflectedLight(
+  vec3 normal,
+  vec3 tangent,
+  vec3 worldPosition,
+  vec3 viewDirection,
+  vec3 lightPosition,
+  float normalPower,
+  float groovePower
+) {
+  vec3 lightDirection = normalize(lightPosition - worldPosition);
+  float lightFacing = max(dot(normal, lightDirection), 0.0);
+  vec3 halfDirection = normalize(lightDirection + viewDirection);
+  float broadHighlight = pow(max(dot(normal, halfDirection), 0.0), normalPower);
+  float grooveAlignment = 1.0 - abs(dot(tangent, halfDirection));
+  float radialHighlight =
+    pow(max(grooveAlignment, 0.0), groovePower) *
+    pow(max(dot(normal, halfDirection), 0.0), 7.0);
+
+  return (0.34 * broadHighlight + 1.9 * radialHighlight) * lightFacing;
+}
+
 void main() {
   vec3 normal = normalize(vWorldNormal);
   normal = gl_FrontFacing ? normal : -normal;
 
   vec3 tangent = normalize(vWorldTangent);
-  vec3 lightDirection = normalize(uLightDirection);
+  vec3 diffractionDirection = normalize(uDiffractionDirection);
   vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
 
   // Diffraction grating equation from the article:
   // wavelength = abs(dot(L, T) - dot(V, T)) * distance / order.
-  float gratingAngle = abs(dot(lightDirection, tangent) - dot(viewDirection, tangent));
+  // The diffraction direction is deliberately independent from the scene
+  // lights, so the rainbow remains art-directable as those lights move.
+  float gratingAngle =
+    abs(dot(diffractionDirection, tangent) - dot(viewDirection, tangent));
   vec3 diffraction = vec3(0.0);
 
-  for (int order = 1; order <= 8; order++) {
+  for (int order = 1; order <= 6; order++) {
     float wavelength = gratingAngle * uGratingDistance / float(order);
     float visible = step(400.0, wavelength) * step(wavelength, 700.0);
-    diffraction += spectralZucconi6(wavelength) * visible;
+    float orderStrength = 1.0 / pow(float(order), 0.55);
+    diffraction = max(
+      diffraction,
+      spectralZucconi6(wavelength) * visible * orderStrength
+    );
   }
 
-  diffraction = clamp(diffraction, 0.0, 1.0);
-  float lightFacing = max(dot(normal, lightDirection), 0.0);
+  diffraction = pow(clamp(diffraction, 0.0, 1.0), vec3(1.28));
+  float diffractionWhite = min(diffraction.r, min(diffraction.g, diffraction.b));
+  diffraction = max(diffraction - vec3(diffractionWhite * 0.5), vec3(0.0));
   float viewFacing = abs(dot(normal, viewDirection));
   float fresnel = pow(1.0 - viewFacing, 2.0);
-  float visibility = smoothstep(0.02, 0.35, lightFacing) * mix(0.4, 1.0, fresnel);
-
-  // CD grooves stretch the reflection into a pair of radial highlights.
-  vec3 halfDirection = normalize(lightDirection + viewDirection);
-  float normalSpecular = pow(max(dot(normal, halfDirection), 0.0), 6.0);
-  float grooveAlignment = 1.0 - abs(dot(tangent, halfDirection));
-  float anisotropicHighlight = pow(max(grooveAlignment, 0.0), 6.0) * normalSpecular;
+  vec3 diffractionHalfDirection = normalize(diffractionDirection + viewDirection);
+  float diffractionLobe =
+    pow(1.0 - abs(dot(tangent, diffractionHalfDirection)), 5.0);
+  float visibility =
+    mix(0.68, 1.0, pow(fresnel, 0.65)) * mix(0.75, 1.35, diffractionLobe);
 
   // Fine concentric tracks keep the broad highlights from looking perfectly
   // smooth and make the silver layer read as a physical disc surface.
   float radius = length(vUv * 2.0 - 1.0);
-  float grooves = 0.92 + 0.08 * sin(radius * 520.0);
+  float grooves = 0.88 + 0.12 * sin(radius * 520.0);
 
-  float silverAmount =
-    0.035 * lightFacing +
-    0.22 * fresnel +
-    2.4 * anisotropicHighlight * lightFacing;
-  vec3 silverReflection =
-    vec3(1.0, 0.96, 0.9) * silverAmount * grooves * uBaseReflectionStrength;
+  float keyReflection = reflectedLight(
+    normal,
+    tangent,
+    vWorldPosition,
+    viewDirection,
+    uKeyPosition,
+    22.0,
+    10.0
+  );
+  float fillReflection = reflectedLight(
+    normal,
+    tangent,
+    vWorldPosition,
+    viewDirection,
+    uFillPosition,
+    17.0,
+    9.0
+  );
+  float rimReflection = reflectedLight(
+    normal,
+    tangent,
+    vWorldPosition,
+    viewDirection,
+    uRimPosition,
+    26.0,
+    12.0
+  );
+
+  vec3 silverReflection = (
+    uKeyColor * keyReflection * 1.35 +
+    uFillColor * fillReflection * 0.5 +
+    uRimColor * rimReflection * 0.42 +
+    vec3(0.82, 0.9, 1.0) * fresnel * 0.1
+  ) * grooves * uBaseReflectionStrength;
 
   vec3 rainbowReflection = diffraction * uStrength * visibility * grooves;
 
-  // Alpha stores transmission for the custom blend mode below. This lets the
-  // layer darken/cover the print while RGB adds silver and rainbow reflections:
-  // result = reflection + underlyingColor * transmission.
-  float reflectionDensity = clamp(fresnel + 0.35 * anisotropicHighlight, 0.0, 1.0);
-  float coverage = uBaseOpacity * mix(0.7, 1.0, reflectionDensity);
-  float transmission = 1.0 - clamp(coverage, 0.0, 0.9);
-
-  gl_FragColor = vec4(silverReflection + rainbowReflection, transmission);
+  // This mesh is an additive reflection layer. It must never cover or darken
+  // the printed metallic disc below it.
+  gl_FragColor = vec4(silverReflection + rainbowReflection, 1.0);
 
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

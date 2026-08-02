@@ -1,27 +1,6 @@
 import { Pause, Play, SkipBack, SkipForward, Volume2, createElement } from 'lucide';
 import { AudioManager, Sound } from './audio-manager';
-
-export interface Track {
-  readonly name: string;
-  readonly artist: string;
-  readonly cover: string;
-  readonly audio: string;
-}
-
-export const TRACKS: readonly Track[] = [
-  {
-    name: 'Witchi Tai To',
-    artist: 'Harpers Bizarre',
-    cover: '/track-list/witchi-tai-to/cover.jpg',
-    audio: '/track-list/witchi-tai-to/track.mp3',
-  },
-  {
-    name: 'glacier',
-    artist: 'Ryuichi Sakamoto',
-    cover: '/track-list/glacier/cover.jpg',
-    audio: '/track-list/glacier/track.mp3',
-  },
-];
+import { TRACKS } from './track-list';
 
 const PLAYER_TAG = 'mixtape-player';
 const SEEK_STEPS = 1_000;
@@ -67,7 +46,7 @@ const styles = `
     grid-row: 1 / 3;
     width: 4rem;
     height: 4rem;
-    border: 1px solid var(--line);
+    border-radius: 5px;
     object-fit: cover;
     filter: sepia(0.16) saturate(0.85) contrast(1.05);
   }

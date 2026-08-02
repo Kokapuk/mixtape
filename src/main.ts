@@ -8,9 +8,9 @@ if (!container) throw new Error('Missing app container');
 
 const app = new MixtapeApp(container);
 // app.enableDebugCameraFlight();
-const startOverlay = new StartOverlay(container);
+const startOverlay = new StartOverlay();
 startOverlay.onBegin(() => app.begin());
-startOverlay.start();
+container.append(startOverlay);
 
 void app.start().then(() => {
   startOverlay.setReady();
